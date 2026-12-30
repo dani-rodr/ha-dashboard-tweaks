@@ -1,5 +1,5 @@
 // package.json
-var version = "1.2.0";
+var version = "1.3.0";
 
 // src/dashboard.js
 var inPath = (event, tag) => event.composedPath().find((node) => node.localName === tag);
@@ -65,6 +65,70 @@ function openDevice(name) {
   });
 }
 
+// src/tweaks/poster.js
+var CATALOG = "https://v3-cinemeta.strem.io/catalog";
+var posters = /* @__PURE__ */ new Map();
+var sheets = /* @__PURE__ */ new WeakMap();
+var plain = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+async function findPoster(title, types) {
+  for (const type of types) {
+    const response = await fetch(`${CATALOG}/${type}/top/search=${encodeURIComponent(title)}.json`);
+    if (!response.ok) throw new Error(`${type} search answered ${response.status}`);
+    const { metas = [] } = await response.json();
+    const match = metas.find(({ name, poster: poster2 }) => poster2 && plain(name ?? "") === plain(title));
+    if (match) return match.poster;
+  }
+  return null;
+}
+function draw(card, poster2) {
+  let sheet = sheets.get(card);
+  if (!sheet) {
+    if (!poster2) return;
+    sheet = new CSSStyleSheet();
+    sheets.set(card, sheet);
+    card.shadowRoot.adoptedStyleSheets = [...card.shadowRoot.adoptedStyleSheets, sheet];
+  }
+  const image = poster2 && `url(${JSON.stringify(poster2)})`;
+  sheet.replaceSync(
+    poster2 ? `.media-player .media-player-icon-fallback { background: ${image} center / cover; color: transparent; }
+         .media-player .media-player-bg { background-image: ${image} !important; }` : ""
+  );
+}
+function update(card, name) {
+  const dashboard = openDashboard();
+  const settings = dashboard && settingsOf(dashboard.config, name);
+  if (!settings?.title || !card.shadowRoot) return;
+  const read = (entity) => {
+    const state = card._hass?.states[entity]?.state;
+    return ["unknown", "unavailable"].includes(state) ? "" : state ?? "";
+  };
+  const title = read(settings.title);
+  const types = read(settings.episode) ? ["series", "movie"] : ["movie", "series"];
+  const key = `${types[0]} ${title}`;
+  if (card.posterKey === key) return;
+  card.posterKey = key;
+  draw(card, null);
+  if (!title) return;
+  if (!posters.has(key)) {
+    const lookup = findPoster(title, types).catch((error) => {
+      console.warn(`dashboard-tweaks: no poster for "${title}"`, error);
+      posters.delete(key);
+      return null;
+    });
+    posters.set(key, lookup);
+  }
+  posters.get(key).then((poster2) => card.posterKey === key && draw(card, poster2));
+}
+function poster(name) {
+  customElements.whenDefined("navbar-card").then(({ prototype }) => {
+    const { updated } = prototype;
+    prototype.updated = function(...args) {
+      updated?.apply(this, args);
+      update(this, name);
+    };
+  });
+}
+
 // src/tweaks/swipe-sidebar.js
 var DRAGGED = [
   "input[type=range]",
@@ -121,7 +185,12 @@ function swipeSidebar(name) {
 }
 
 // src/main.js
-var tweaks = { edit_header: editHeader, open_device: openDevice, swipe_sidebar: swipeSidebar };
+var tweaks = {
+  edit_header: editHeader,
+  open_device: openDevice,
+  poster,
+  swipe_sidebar: swipeSidebar
+};
 for (const [name, start] of Object.entries(tweaks)) {
   try {
     start(name);

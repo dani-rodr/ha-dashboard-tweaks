@@ -40,6 +40,24 @@ hold_action:
   open_device: light.bed_lights
 ```
 
+### `poster`
+
+Shows the poster of what's playing in the media player of [navbar-card](https://github.com/joseluis9595/lovelace-navbar-card), for a player that knows the title but has no artwork. Give that player an `icon`: it stays when no poster is found, and the poster covers it otherwise.
+
+```yaml
+dashboard_tweaks:
+  poster:
+    title: sensor.tv_title
+    episode: sensor.tv_episode
+```
+
+| Setting | Default | |
+|---|---|---|
+| `title` | required | A sensor with the name of the movie or series |
+| `episode` | none | A sensor that has a value while a series plays, to pick the series when a movie has the same name |
+
+The browser sends the title to Cinemeta, Stremio's public catalog, once per title until the page is reloaded. Only an exact name counts, and the first match wins, so a remake can show the wrong poster. It assumes one player in the navbar.
+
 ### `swipe_sidebar`
 
 Swiping right on one view opens the Home Assistant sidebar. Sliders, maps, charts, cameras and anything that scrolls sideways keep their own drag. It does nothing where the sidebar is already on screen.
