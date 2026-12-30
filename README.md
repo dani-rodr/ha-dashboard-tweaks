@@ -35,4 +35,4 @@ With [hass-swipe-navigation](https://github.com/zanna-37/hass-swipe-navigation),
 2. List it in `src/main.js` and describe it above.
 3. Run `npm install` once, then `npm test`. It builds `dist/` and tests it in Chrome (set `CHROME` if it isn't at `/usr/bin/google-chrome`).
 
-To release, raise `version` in `package.json`, run `npm test`, commit `dist/` too, and publish a GitHub release tagged `v<version>`. HACS installs from the release.
+HACS installs from `main`, so a push is an update. Raise `version` in `package.json`, run `npm test` and commit `dist/` along with the source.
