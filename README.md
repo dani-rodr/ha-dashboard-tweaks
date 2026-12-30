@@ -1,6 +1,6 @@
 # Dashboard Tweaks
 
-Small changes to how a Home Assistant dashboard behaves, in one HACS download: gestures, shortcuts and fixes to other cards. A tweak does nothing until a dashboard lists it.
+Small changes to how a Home Assistant dashboard behaves, in one HACS download: gestures, shortcuts and fixes to other cards. A tweak does nothing until a dashboard or card uses it.
 
 ## Install
 
@@ -27,6 +27,18 @@ For dashboards that hide their header with an `input_boolean`, for example throu
 | Setting | Default | |
 |---|---|---|
 | `entity` | required | The `input_boolean` that hides the header when it is on |
+
+### `open_device`
+
+A card action that opens the device page of an entity. The device is looked up when you press, so it stays right after you swap the device behind the entity or a group. A group opens its first member's device, and an entity without a device opens more-info.
+
+This one needs nothing under `dashboard_tweaks`. Use it in any card:
+
+```yaml
+hold_action:
+  action: fire-dom-event
+  open_device: light.bed_lights
+```
 
 ### `swipe_sidebar`
 

@@ -1,5 +1,5 @@
 // package.json
-var version = "1.1.0";
+var version = "1.2.0";
 
 // src/dashboard.js
 var inPath = (event, tag) => event.composedPath().find((node) => node.localName === tag);
@@ -42,6 +42,27 @@ function editHeader(name) {
       entity_id: settings.entity
     });
   }, 500);
+}
+
+// src/tweaks/open-device.js
+function deviceOf(hass, entity) {
+  const device = hass.entities?.[entity]?.device_id;
+  if (device) return device;
+  const members = hass.states[entity]?.attributes.entity_id;
+  if (!Array.isArray(members)) return void 0;
+  return members.map((member) => hass.entities?.[member]?.device_id).find(Boolean);
+}
+function openDevice(name) {
+  window.addEventListener("ll-custom", (event) => {
+    const entity = event.detail?.[name];
+    const app = document.querySelector("home-assistant");
+    if (!entity || !app?.hass) return;
+    const device = deviceOf(app.hass, entity);
+    const tap_action = device ? { action: "navigate", navigation_path: `/config/devices/device/${device}` } : { action: "more-info" };
+    app.dispatchEvent(
+      new CustomEvent("hass-action", { detail: { config: { entity, tap_action }, action: "tap" } })
+    );
+  });
 }
 
 // src/tweaks/swipe-sidebar.js
@@ -100,7 +121,7 @@ function swipeSidebar(name) {
 }
 
 // src/main.js
-var tweaks = { edit_header: editHeader, swipe_sidebar: swipeSidebar };
+var tweaks = { edit_header: editHeader, open_device: openDevice, swipe_sidebar: swipeSidebar };
 for (const [name, start] of Object.entries(tweaks)) {
   try {
     start(name);
