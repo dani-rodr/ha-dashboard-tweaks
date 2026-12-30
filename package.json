@@ -1,0 +1,14 @@
+{
+  "name": "ha-dashboard-tweaks",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=esm --target=es2022 --outfile=dist/ha-dashboard-tweaks.js",
+    "test": "npm run build && node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.50.0"
+  }
+}
