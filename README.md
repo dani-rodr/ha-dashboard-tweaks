@@ -28,6 +28,7 @@ Names the colors of a dashboard once, so every card can share them and one edit 
 dashboard_tweaks:
   colors:
     active: "#FDD835"
+    idle: "#E4E4E7"
     quiet: "#8A8C99"
     good: "#5DBB6A"
     warn: "#FF9F43"
@@ -37,12 +38,12 @@ dashboard_tweaks:
 
 Pick any names. Each becomes `var(--dash-<name>)` for styles, and `var(--rgb-dash-<name>)` for the `icon_color` of Mushroom chips. Popups can use them too. A color has to be written as `#RRGGBB`.
 
-Three names also change Home Assistant's own colors, on this dashboard only:
+Three names also change Home Assistant's own colors, on this dashboard and in its popups:
 
 | Name | Also used for |
 |---|---|
 | `active` | Sliders, toggles, buttons and other accents |
-| `quiet` | Entities that are off |
+| `idle` | Entities that are off |
 | `cool` | Cooling on thermostats |
 
 ### `edit_header`

@@ -15,7 +15,7 @@ export function colorVariables(colors) {
 }
 
 /** Home Assistant's own colors, so its cards, sliders, toggles and buttons match. */
-export function builtInVariables({ active, quiet, cool }) {
+export function builtInVariables({ active, idle, cool }) {
   const variables = [];
   if (isHex(active)) {
     const rgb = channels(active);
@@ -24,40 +24,55 @@ export function builtInVariables({ active, quiet, cool }) {
       "--primary-color", "--accent-color", "--state-active-color",
       "--mdc-theme-primary", "--mdc-theme-secondary",
       "--switch-checked-button-color", "--switch-checked-track-color",
+      "--state-light-active-color", "--state-light-on-color",
       "--ha-color-primary-40", "--ha-color-primary-50",
+      "--ha-color-on-primary-normal", "--ha-color-on-primary-quiet",
+      "--ha-color-fill-primary-loud-resting", "--ha-color-fill-primary-loud-hover",
+      "--wa-color-brand-on-normal", "--wa-color-brand-on-quiet", "--wa-color-brand-fill-loud",
     ];
-    const onAccent = ["--text-primary-color", "--mdc-theme-on-primary"];
+    const onAccent = [
+      "--text-primary-color", "--mdc-theme-on-primary",
+      "--ha-color-on-primary-loud", "--wa-color-brand-on-loud",
+    ];
+    const tints = {
+      "--ha-color-fill-primary-normal-resting": 15, "--wa-color-brand-fill-normal": 15,
+      "--ha-color-fill-primary-normal-hover": 25, "--ha-color-fill-primary-normal-active": 25,
+      "--ha-color-fill-primary-quiet-resting": 8, "--wa-color-brand-fill-quiet": 8,
+      "--ha-color-fill-primary-quiet-hover": 15, "--ha-color-fill-primary-quiet-active": 15,
+    };
     variables.push(
       ...accent.map((name) => [name, active]),
       ...onAccent.map((name) => [name, isLight ? "#1c1d21" : "#ffffff"]),
+      ...Object.entries(tints).map(([name, percent]) => [
+        name, `rgba(${rgb.join(", ")}, ${percent / 100})`,
+      ]),
       ["--rgb-primary-color", rgb.join(", ")],
       ["--rgb-accent-color", rgb.join(", ")],
     );
   }
-  if (isHex(quiet)) variables.push(["--state-inactive-color", quiet]);
+  if (isHex(idle)) variables.push(["--state-inactive-color", idle]);
   if (isHex(cool)) variables.push(["--state-climate-cool-color", cool]);
   return variables;
 }
 
-const assign = (element, variables) => {
-  for (const [name, value] of variables) element.style.setProperty(name, value);
-};
-
 /** Names the dashboard's colors once, as CSS variables that every card can use. */
 export function colors(name) {
   const root = document.documentElement;
+  const builtIn = new CSSStyleSheet();
   let applied;
-  let painted;
-  let builtIn = [];
+  let styled = "";
 
   const apply = (settings) => {
-    const saved = JSON.stringify(settings);
-    if (saved === applied) return;
+    const next = JSON.stringify(settings);
+    if (next === applied) return false;
     for (const [variable] of colorVariables(JSON.parse(applied ?? "{}"))) {
       root.style.removeProperty(variable);
     }
-    assign(root, colorVariables(settings));
-    applied = saved;
+    for (const [variable, value] of colorVariables(settings)) {
+      root.style.setProperty(variable, value);
+    }
+    applied = next;
+    return true;
   };
 
   // The last colors, so cards don't flash without them while the dashboard loads
@@ -70,22 +85,24 @@ export function colors(name) {
   setInterval(() => {
     const dashboard = openDashboard();
     const settings = dashboard && settingsOf(dashboard.config, name);
-    if (!settings) return;
 
-    const changed = JSON.stringify(settings) !== applied;
-    if (changed) {
-      apply(settings);
+    // On the app itself, because popups open next to the dashboard and not inside it
+    const variables = settings ? builtInVariables(settings) : [];
+    const style = `:host { ${variables.map(([key, value]) => `${key}: ${value};`).join(" ")} }`;
+    if (style !== styled) {
+      const app = document.querySelector("home-assistant")?.shadowRoot;
+      if (!app) return;
+      if (!app.adoptedStyleSheets.includes(builtIn)) app.adoptedStyleSheets.push(builtIn);
+      builtIn.replaceSync(style);
+      styled = style;
+    }
+
+    if (settings && apply(settings)) {
       try {
         localStorage.setItem(storageKey, applied);
       } catch {
         // Private mode
       }
-    }
-    if (changed || painted !== dashboard.panel) {
-      for (const [variable] of builtIn) dashboard.panel.style.removeProperty(variable);
-      builtIn = builtInVariables(settings);
-      assign(dashboard.panel, builtIn);
-      painted = dashboard.panel;
     }
   }, 250);
 }
