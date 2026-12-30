@@ -64,7 +64,9 @@ const start = async (config) => {
       willUpdate() { this.own = (this.own ?? 0) + 1; }
     }
     customElements.define("navbar-card", class extends Lit {});
-    customElements.define("more-info-media_player", class extends Lit {});
+    customElements.define("more-info-media_player", class extends Lit {
+      constructor() { super(); this.attachShadow({ mode: "open" }); }
+    });
     const view = root.inner.querySelector("hui-view");
     window.card = view.appendChild(document.createElement("navbar-card"));
     window.popup = view.appendChild(document.createElement("more-info-media_player"));
@@ -78,6 +80,7 @@ const play = async (source, title, subtitle = "", { state = "playing", entity_id
       "media_player.tv": { entity_id: "media_player.tv", state, attributes: { source } },
       "sensor.title": { state: title },
       "sensor.subtitle": { state: subtitle },
+      ...(window.cast && { "media_player.cast": cast }),
     };
     root.hass = { ...root.hass, states };
     card._hass = root.hass;
@@ -157,6 +160,41 @@ test("an episode that has its number already or isn't listed keeps its text", as
   assert.equal(numbered.text, "S4:E21 – When the Levee Breaks");
   assert.equal(numbered.bar, "https://img.test/series");
   assert.equal((await play("Stremio", "Supernatural", "Unlisted")).text, "Unlisted");
+});
+
+test("the Chromecast's picture and progress are used, but only while it plays", async () => {
+  await start({ ...listed, dashboard_tweaks: { now_playing: { ...now_playing, chromecast: "media_player.cast" } } });
+  const withCast = async (state, ...media) => {
+    await tab.evaluate((state) => {
+      const attributes = {
+        entity_picture: "https://img.test/cast", media_duration: 600, media_position: 60,
+        media_position_updated_at: "2026-01-01T00:00:00Z", supported_features: 3,
+      };
+      window.cast = { state, attributes };
+    }, state);
+    return play(...media);
+  };
+  const video = await withCast("playing", "YouTube", "A video", "Channel");
+  assert.equal(video.bar, "https://img.test/cast");
+  assert.equal(video.popup.entity_picture, "https://img.test/cast");
+  assert.deepEqual([video.popup.media_position, video.popup.media_duration], [60, 600]);
+  assert.equal(video.popup.supported_features & 2, 2);
+
+  const calls = await tab.evaluate(() => {
+    const slider = popup.shadowRoot.appendChild(Object.assign(document.createElement("input"), { id: "position-slider" }));
+    slider.value = "300";
+    slider.dispatchEvent(new Event("change"));
+    return window.calls;
+  });
+  assert.deepEqual(calls, [["media_player", "media_seek", { entity_id: "media_player.cast", seek_position: 300 }]]);
+
+  const idle = await withCast("idle", "YouTube", "A video", "Channel");
+  assert.equal(idle.bar, null);
+  assert.equal(idle.popup.media_duration, undefined);
+  assert.equal(idle.popup.supported_features & 2, 0);
+  const series = await withCast("playing", "Stremio", "Supernatural", "Holy Terror");
+  assert.deepEqual([series.bar, series.text], ["https://img.test/cast", "S9E9 · Holy Terror"]);
+  assert.equal((await withCast("off", "Stremio", "Supernatural", "Holy Terror")).bar, "https://img.test/series");
 });
 
 test("other players, a player that is off and other dashboards stay as they are", async () => {

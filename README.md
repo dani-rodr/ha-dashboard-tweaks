@@ -45,13 +45,14 @@ dashboard_tweaks:
 | `entity` | required | The media player. Its `source` has to be the name of the app |
 | `title` | required | A sensor with the name of the movie, series, song or video |
 | `subtitle` | none | A sensor with the episode, the artist or the channel |
+| `chromecast` | none | The Chromecast media player of the same TV. While it plays, its artwork comes first, and the popup and navbar show the progress. The popup can seek too |
 | `youtube_key` | none | Your own YouTube Data API key, for the thumbnails of YouTube videos |
 
 | Source | What it adds |
 |---|---|
 | Stremio, Nuvio, Netflix, Prime Video, Jellyfin | Poster and episode number, like "S1E2 · Name", from Stremio's catalog |
 | Spotify, YouTube Music | Album cover, from MusicBrainz |
-| YouTube, SmartTube | Thumbnail, from YouTube. Needs `youtube_key` |
+| YouTube, SmartTube | Thumbnail, from YouTube. Needs `youtube_key`, or a `chromecast` that has it |
 
 The browser sends the title and subtitle to that service, once until the page is reloaded. Only an exact name counts and the first match wins, so a remake can get the wrong poster.
 

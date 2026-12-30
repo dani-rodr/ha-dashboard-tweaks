@@ -1,5 +1,5 @@
 // package.json
-var version = "1.4.0";
+var version = "1.5.0";
 
 // src/dashboard.js
 var inPath = (event, tag) => event.composedPath().find((node) => node.localName === tag);
@@ -168,6 +168,20 @@ function beforeUpdate(tag, step) {
 }
 var originals = /* @__PURE__ */ new WeakMap();
 var originalOf = (object) => originals.get(object) ?? object;
+var SEEK = 2;
+function castDetails(chromecast) {
+  if (!["playing", "paused", "buffering"].includes(chromecast?.state)) return {};
+  const { attributes } = chromecast;
+  return {
+    picture: attributes.entity_picture_local ?? attributes.entity_picture,
+    canSeek: Boolean(attributes.supported_features & SEEK),
+    progress: attributes.media_duration > 0 && {
+      media_duration: attributes.media_duration,
+      media_position: attributes.media_position,
+      media_position_updated_at: attributes.media_position_updated_at
+    }
+  };
+}
 function complete(player, states, settings, update) {
   if (!player || ["off", ...UNKNOWN].includes(player.state)) return player;
   const read = (entity) => {
@@ -178,6 +192,8 @@ function complete(player, states, settings, update) {
   const media = { app, title: read(settings.title), subtitle: read(settings.subtitle) };
   if (!media.title) return player;
   const details = detailsOf(media, settings, update);
+  const cast = castDetails(states[settings.chromecast]);
+  const picture = cast.picture ?? details?.picture;
   const completed = {
     ...player,
     attributes: {
@@ -186,17 +202,42 @@ function complete(player, states, settings, update) {
       // Home Assistant only shows an artist for music
       media_content_type: "music",
       media_artist: details?.subtitle ?? media.subtitle,
-      ...details?.picture && { entity_picture: details.picture }
+      ...picture && { entity_picture: picture },
+      ...cast.progress,
+      supported_features: (player.attributes.supported_features ?? 0) | (cast.canSeek ? SEEK : 0)
     }
   };
   originals.set(completed, player);
   return completed;
+}
+var seekable = /* @__PURE__ */ new WeakSet();
+function seekOnCast(popup, name) {
+  if (seekable.has(popup) || !popup.shadowRoot) return;
+  seekable.add(popup);
+  popup.shadowRoot.addEventListener(
+    "change",
+    (event) => {
+      const dashboard = openDashboard();
+      const chromecast = dashboard && settingsOf(dashboard.config, name)?.chromecast;
+      const canSeek = originalOf(popup.stateObj)?.attributes.supported_features & SEEK;
+      if (event.target.id !== "position-slider" || !chromecast || canSeek) return;
+      event.stopImmediatePropagation();
+      const position = Number(event.target.value);
+      popup._progressController?.seek(position);
+      dashboard.hass.callService("media_player", "media_seek", {
+        entity_id: chromecast,
+        seek_position: position
+      });
+    },
+    { capture: true }
+  );
 }
 function fillPopup(popup, name) {
   const dashboard = openDashboard();
   const settings = dashboard && settingsOf(dashboard.config, name);
   const player = originalOf(popup.stateObj);
   if (!settings?.entity || player?.entity_id !== settings.entity) return;
+  seekOnCast(popup, name);
   popup.stateObj = complete(player, dashboard.hass.states ?? {}, settings, () => popup.requestUpdate());
 }
 function fillNavbar(card, name) {

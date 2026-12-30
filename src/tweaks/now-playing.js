@@ -26,6 +26,23 @@ function beforeUpdate(tag, step) {
 const originals = new WeakMap();
 const originalOf = (object) => originals.get(object) ?? object;
 
+const SEEK = 2; // MediaPlayerEntityFeature.SEEK
+
+/** What the TV's Chromecast adds while it plays: its artwork, the progress and whether it can seek. */
+function castDetails(chromecast) {
+  if (!["playing", "paused", "buffering"].includes(chromecast?.state)) return {};
+  const { attributes } = chromecast;
+  return {
+    picture: attributes.entity_picture_local ?? attributes.entity_picture,
+    canSeek: Boolean(attributes.supported_features & SEEK),
+    progress: attributes.media_duration > 0 && {
+      media_duration: attributes.media_duration,
+      media_position: attributes.media_position,
+      media_position_updated_at: attributes.media_position_updated_at,
+    },
+  };
+}
+
 /** The player with its title, subtitle and picture, or the same player when there is nothing to add. */
 function complete(player, states, settings, update) {
   if (!player || ["off", ...UNKNOWN].includes(player.state)) return player;
@@ -39,6 +56,8 @@ function complete(player, states, settings, update) {
   if (!media.title) return player;
 
   const details = detailsOf(media, settings, update);
+  const cast = castDetails(states[settings.chromecast]);
+  const picture = cast.picture ?? details?.picture;
   const completed = {
     ...player,
     attributes: {
@@ -47,11 +66,39 @@ function complete(player, states, settings, update) {
       // Home Assistant only shows an artist for music
       media_content_type: "music",
       media_artist: details?.subtitle ?? media.subtitle,
-      ...(details?.picture && { entity_picture: details.picture }),
+      ...(picture && { entity_picture: picture }),
+      ...cast.progress,
+      supported_features: (player.attributes.supported_features ?? 0) | (cast.canSeek ? SEEK : 0),
     },
   };
   originals.set(completed, player);
   return completed;
+}
+
+const seekable = new WeakSet();
+
+/** Sends the popup's seek bar to the Chromecast, for a player that can't seek by itself. */
+function seekOnCast(popup, name) {
+  if (seekable.has(popup) || !popup.shadowRoot) return;
+  seekable.add(popup);
+  popup.shadowRoot.addEventListener(
+    "change",
+    (event) => {
+      const dashboard = openDashboard();
+      const chromecast = dashboard && settingsOf(dashboard.config, name)?.chromecast;
+      const canSeek = originalOf(popup.stateObj)?.attributes.supported_features & SEEK;
+      if (event.target.id !== "position-slider" || !chromecast || canSeek) return;
+
+      event.stopImmediatePropagation();
+      const position = Number(event.target.value);
+      popup._progressController?.seek(position); // keeps the bar there until the next update
+      dashboard.hass.callService("media_player", "media_seek", {
+        entity_id: chromecast,
+        seek_position: position,
+      });
+    },
+    { capture: true }
+  );
 }
 
 /** Home Assistant's own popup of the player. */
@@ -61,6 +108,7 @@ function fillPopup(popup, name) {
   const player = originalOf(popup.stateObj);
   if (!settings?.entity || player?.entity_id !== settings.entity) return;
 
+  seekOnCast(popup, name);
   popup.stateObj = complete(player, dashboard.hass.states ?? {}, settings, () => popup.requestUpdate());
 }
 
