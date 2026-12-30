@@ -1,5 +1,5 @@
 // package.json
-var version = "1.3.0";
+var version = "1.4.0";
 
 // src/dashboard.js
 var inPath = (event, tag) => event.composedPath().find((node) => node.localName === tag);
@@ -44,6 +44,181 @@ function editHeader(name) {
   }, 500);
 }
 
+// src/media-details.js
+var plain = (name) => (name ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+var same = (a, b) => plain(a) === plain(b);
+async function getJson(url, params = {}) {
+  const response = await fetch(`${url}?${new URLSearchParams(params)}`);
+  if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}`);
+  return response.json();
+}
+var loads = (src) => new Promise((resolve) => {
+  const image = new Image();
+  image.onload = () => resolve(true);
+  image.onerror = () => resolve(false);
+  image.src = src;
+});
+var CINEMETA = "https://v3-cinemeta.strem.io";
+async function poster({ title, subtitle }) {
+  for (const type of subtitle ? ["series", "movie"] : ["movie", "series"]) {
+    const search = encodeURIComponent(title);
+    const { metas = [] } = await getJson(`${CINEMETA}/catalog/${type}/top/search=${search}.json`);
+    const match = metas.find((meta) => meta.poster && same(meta.name, title));
+    if (!match) continue;
+    const number = type === "series" && await episodeNumber(match.id, subtitle);
+    return { picture: match.poster, subtitle: number ? `${number} \xB7 ${subtitle}` : subtitle };
+  }
+  return null;
+}
+async function episodeNumber(series, name) {
+  if (!name || /^S\d+/i.test(name)) return null;
+  try {
+    const { meta } = await getJson(`${CINEMETA}/meta/series/${series}.json`);
+    const matches = (meta?.videos ?? []).filter((video) => same(video.name ?? video.title, name));
+    const episode = matches.find((video) => video.season > 0) ?? matches[0];
+    return episode ? `S${episode.season}E${episode.episode ?? episode.number}` : null;
+  } catch (error) {
+    console.warn(`dashboard-tweaks: no episode number for "${name}"`, error);
+    return null;
+  }
+}
+async function cover({ title, subtitle }) {
+  const artist = subtitle.split(/, | & /)[0];
+  if (!artist) return null;
+  const quote = (text) => `"${text.replace(/["\\]/g, " ")}"`;
+  const { recordings = [] } = await getJson("https://musicbrainz.org/ws/2/recording/", {
+    query: `recording:${quote(title)} AND artist:${quote(artist)}`,
+    fmt: "json",
+    limit: 10
+  });
+  const releases = recordings.filter((recording) => same(recording.title, title)).flatMap((recording) => recording.releases ?? []);
+  releases.sort((a, b) => subtitle.endsWith(b.title) - subtitle.endsWith(a.title));
+  const albums = new Set(releases.map((release) => release["release-group"]?.id).filter(Boolean));
+  for (const album of [...albums].slice(0, 4)) {
+    const picture = `https://coverartarchive.org/release-group/${album}/front-500`;
+    if (await loads(picture)) return { picture };
+  }
+  return null;
+}
+async function thumbnail({ title, subtitle }, { youtube_key: key }) {
+  if (!key) return null;
+  const { items = [] } = await getJson("https://www.googleapis.com/youtube/v3/search", {
+    part: "snippet",
+    type: "video",
+    maxResults: 5,
+    q: `${title} ${subtitle.split(" \u2022 ")[0]}`.trim(),
+    key
+  });
+  const text = (html) => new DOMParser().parseFromString(html, "text/html").body.textContent;
+  const match = items.find((item) => same(text(item.snippet.title), title));
+  return match ? { picture: match.snippet.thumbnails.medium.url } : null;
+}
+var APPS = {
+  stremio: poster,
+  nuvio: poster,
+  netflix: poster,
+  "prime video": poster,
+  jellyfin: poster,
+  spotify: cover,
+  "youtube music": cover,
+  youtube: thumbnail,
+  smarttube: thumbnail
+};
+var RETRY_AFTER = 5 * 60 * 1e3;
+var known = /* @__PURE__ */ new Map();
+function detailsOf(media, settings, onFound) {
+  const lookup = APPS[media.app.toLowerCase()];
+  if (!lookup || !media.title) return null;
+  const key = JSON.stringify([media.app, media.title, media.subtitle]);
+  let entry = known.get(key);
+  if (!entry) {
+    entry = { found: null, waiting: /* @__PURE__ */ new Set() };
+    known.set(key, entry);
+    lookup(media, settings).catch((error) => {
+      console.warn(`dashboard-tweaks: nothing found for "${media.title}"`, error);
+      setTimeout(() => known.delete(key), RETRY_AFTER);
+      return null;
+    }).then((found) => {
+      const { waiting } = entry;
+      Object.assign(entry, { found, waiting: null });
+      if (found) waiting.forEach((tell) => tell());
+    });
+  }
+  entry.waiting?.add(onFound);
+  return entry.found;
+}
+
+// src/tweaks/now-playing.js
+var UNKNOWN = ["unknown", "unavailable"];
+function beforeUpdate(tag, step) {
+  const change = ({ prototype }) => {
+    const { willUpdate } = prototype;
+    prototype.willUpdate = function(...args) {
+      willUpdate?.apply(this, args);
+      step(this);
+    };
+  };
+  const loaded = customElements.get(tag);
+  if (loaded) return change(loaded);
+  const { define } = customElements;
+  customElements.define = function(name, element, ...rest) {
+    if (name === tag) change(element);
+    return define.call(this, name, element, ...rest);
+  };
+}
+var originals = /* @__PURE__ */ new WeakMap();
+var originalOf = (object) => originals.get(object) ?? object;
+function complete(player, states, settings, update) {
+  if (!player || ["off", ...UNKNOWN].includes(player.state)) return player;
+  const read = (entity) => {
+    const state = states[entity]?.state;
+    return !state || UNKNOWN.includes(state) ? "" : state;
+  };
+  const app = player.attributes.source ?? "";
+  const media = { app, title: read(settings.title), subtitle: read(settings.subtitle) };
+  if (!media.title) return player;
+  const details = detailsOf(media, settings, update);
+  const completed = {
+    ...player,
+    attributes: {
+      ...player.attributes,
+      media_title: media.title,
+      // Home Assistant only shows an artist for music
+      media_content_type: "music",
+      media_artist: details?.subtitle ?? media.subtitle,
+      ...details?.picture && { entity_picture: details.picture }
+    }
+  };
+  originals.set(completed, player);
+  return completed;
+}
+function fillPopup(popup, name) {
+  const dashboard = openDashboard();
+  const settings = dashboard && settingsOf(dashboard.config, name);
+  const player = originalOf(popup.stateObj);
+  if (!settings?.entity || player?.entity_id !== settings.entity) return;
+  popup.stateObj = complete(player, dashboard.hass.states ?? {}, settings, () => popup.requestUpdate());
+}
+function fillNavbar(card, name) {
+  const dashboard = openDashboard();
+  const settings = dashboard && settingsOf(dashboard.config, name);
+  const hass = originalOf(card._hass);
+  const player = hass?.states?.[settings?.entity];
+  if (!player) return;
+  const completed = complete(player, hass.states, settings, () => card.requestUpdate());
+  if (completed === player) {
+    card._hass = hass;
+    return;
+  }
+  const states = { ...hass.states, [settings.entity]: completed };
+  card._hass = Object.assign(Object.create(Object.getPrototypeOf(hass)), hass, { states });
+  originals.set(card._hass, hass);
+}
+function nowPlaying(name) {
+  beforeUpdate("navbar-card", (card) => fillNavbar(card, name));
+  beforeUpdate("more-info-media_player", (popup) => fillPopup(popup, name));
+}
+
 // src/tweaks/open-device.js
 function deviceOf(hass, entity) {
   const device = hass.entities?.[entity]?.device_id;
@@ -62,70 +237,6 @@ function openDevice(name) {
     app.dispatchEvent(
       new CustomEvent("hass-action", { detail: { config: { entity, tap_action }, action: "tap" } })
     );
-  });
-}
-
-// src/tweaks/poster.js
-var CATALOG = "https://v3-cinemeta.strem.io/catalog";
-var posters = /* @__PURE__ */ new Map();
-var sheets = /* @__PURE__ */ new WeakMap();
-var plain = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-async function findPoster(title, types) {
-  for (const type of types) {
-    const response = await fetch(`${CATALOG}/${type}/top/search=${encodeURIComponent(title)}.json`);
-    if (!response.ok) throw new Error(`${type} search answered ${response.status}`);
-    const { metas = [] } = await response.json();
-    const match = metas.find(({ name, poster: poster2 }) => poster2 && plain(name ?? "") === plain(title));
-    if (match) return match.poster;
-  }
-  return null;
-}
-function draw(card, poster2) {
-  let sheet = sheets.get(card);
-  if (!sheet) {
-    if (!poster2) return;
-    sheet = new CSSStyleSheet();
-    sheets.set(card, sheet);
-    card.shadowRoot.adoptedStyleSheets = [...card.shadowRoot.adoptedStyleSheets, sheet];
-  }
-  const image = poster2 && `url(${JSON.stringify(poster2)})`;
-  sheet.replaceSync(
-    poster2 ? `.media-player .media-player-icon-fallback { background: ${image} center / cover; color: transparent; }
-         .media-player .media-player-bg { background-image: ${image} !important; }` : ""
-  );
-}
-function update(card, name) {
-  const dashboard = openDashboard();
-  const settings = dashboard && settingsOf(dashboard.config, name);
-  if (!settings?.title || !card.shadowRoot) return;
-  const read = (entity) => {
-    const state = card._hass?.states[entity]?.state;
-    return ["unknown", "unavailable"].includes(state) ? "" : state ?? "";
-  };
-  const title = read(settings.title);
-  const types = read(settings.episode) ? ["series", "movie"] : ["movie", "series"];
-  const key = `${types[0]} ${title}`;
-  if (card.posterKey === key) return;
-  card.posterKey = key;
-  draw(card, null);
-  if (!title) return;
-  if (!posters.has(key)) {
-    const lookup = findPoster(title, types).catch((error) => {
-      console.warn(`dashboard-tweaks: no poster for "${title}"`, error);
-      posters.delete(key);
-      return null;
-    });
-    posters.set(key, lookup);
-  }
-  posters.get(key).then((poster2) => card.posterKey === key && draw(card, poster2));
-}
-function poster(name) {
-  customElements.whenDefined("navbar-card").then(({ prototype }) => {
-    const { updated } = prototype;
-    prototype.updated = function(...args) {
-      updated?.apply(this, args);
-      update(this, name);
-    };
   });
 }
 
@@ -187,8 +298,8 @@ function swipeSidebar(name) {
 // src/main.js
 var tweaks = {
   edit_header: editHeader,
+  now_playing: nowPlaying,
   open_device: openDevice,
-  poster,
   swipe_sidebar: swipeSidebar
 };
 for (const [name, start] of Object.entries(tweaks)) {

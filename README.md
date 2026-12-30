@@ -28,6 +28,42 @@ For dashboards that hide their header with an `input_boolean`, for example throu
 |---|---|---|
 | `entity` | required | The `input_boolean` that hides the header when it is on |
 
+### `now_playing`
+
+For a media player that can't hold a title or artwork, such as a template media player made in the UI. It adds both to the player's own popup and to the media player of [navbar-card](https://github.com/joseluis9595/lovelace-navbar-card).
+
+```yaml
+dashboard_tweaks:
+  now_playing:
+    entity: media_player.tv
+    title: sensor.tv_title
+    subtitle: sensor.tv_subtitle
+```
+
+| Setting | Default | |
+|---|---|---|
+| `entity` | required | The media player. Its `source` has to be the name of the app |
+| `title` | required | A sensor with the name of the movie, series, song or video |
+| `subtitle` | none | A sensor with the episode, the artist or the channel |
+| `youtube_key` | none | Your own YouTube Data API key, for the thumbnails of YouTube videos |
+
+| Source | What it adds |
+|---|---|
+| Stremio, Nuvio, Netflix, Prime Video, Jellyfin | Poster and episode number, like "S1E2 · Name", from Stremio's catalog |
+| Spotify, YouTube Music | Album cover, from MusicBrainz |
+| YouTube, SmartTube | Thumbnail, from YouTube. Needs `youtube_key` |
+
+The browser sends the title and subtitle to that service, once until the page is reloaded. Only an exact name counts and the first match wins, so a remake can get the wrong poster.
+
+Google allows 100 YouTube searches a day for free. Anyone who can open the dashboard can read the key, so limit it to the YouTube Data API in Google Cloud.
+
+navbar-card shows its `icon` instead of the picture, so for an icon only when there is no picture, use a template:
+
+```yaml
+icon: >-
+  [[[ return states['media_player.tv'].attributes.entity_picture ? '' : 'mdi:television-play'; ]]]
+```
+
 ### `open_device`
 
 A card action that opens the device page of an entity. The device is looked up when you press, so it stays right after you swap the device behind the entity or a group. A group opens its first member's device, and an entity without a device opens more-info.
@@ -39,24 +75,6 @@ hold_action:
   action: fire-dom-event
   open_device: light.bed_lights
 ```
-
-### `poster`
-
-Shows the poster of what's playing in the media player of [navbar-card](https://github.com/joseluis9595/lovelace-navbar-card), for a player that knows the title but has no artwork. Give that player an `icon`: it stays when no poster is found, and the poster covers it otherwise.
-
-```yaml
-dashboard_tweaks:
-  poster:
-    title: sensor.tv_title
-    episode: sensor.tv_episode
-```
-
-| Setting | Default | |
-|---|---|---|
-| `title` | required | A sensor with the name of the movie or series |
-| `episode` | none | A sensor that has a value while a series plays, to pick the series when a movie has the same name |
-
-The browser sends the title to Cinemeta, Stremio's public catalog, once per title until the page is reloaded. Only an exact name counts, and the first match wins, so a remake can show the wrong poster. It assumes one player in the navbar.
 
 ### `swipe_sidebar`
 
