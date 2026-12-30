@@ -12,13 +12,15 @@ export function dashboardOf(event) {
 
 /** The dashboard on screen, or null on any other page. */
 export function openDashboard() {
-  const root = document
+  const panel = document
     .querySelector("home-assistant")
     ?.shadowRoot?.querySelector("home-assistant-main")
-    ?.shadowRoot?.querySelector("ha-panel-lovelace")
-    ?.shadowRoot?.querySelector("hui-root");
+    ?.shadowRoot?.querySelector("ha-panel-lovelace");
+  const root = panel?.shadowRoot?.querySelector("hui-root");
   const { config, editMode } = root?.lovelace ?? {};
-  return config && root.hass ? { config, editMode: Boolean(editMode), hass: root.hass } : null;
+  return config && root.hass
+    ? { config, editMode: Boolean(editMode), hass: root.hass, panel }
+    : null;
 }
 
 /** A tweak's settings, or null when the dashboard doesn't list it. */

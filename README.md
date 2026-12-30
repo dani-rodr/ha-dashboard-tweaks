@@ -20,6 +20,31 @@ views:
 
 ## Tweaks
 
+### `colors`
+
+Names the colors of a dashboard once, so every card can share them and one edit changes them all.
+
+```yaml
+dashboard_tweaks:
+  colors:
+    active: "#FDD835"
+    quiet: "#8A8C99"
+    good: "#5DBB6A"
+    warn: "#FF9F43"
+    bad: "#F4605A"
+    cool: "#5AA9E6"
+```
+
+Pick any names. Each becomes `var(--dash-<name>)` for styles, and `var(--rgb-dash-<name>)` for the `icon_color` of Mushroom chips. Popups can use them too. A color has to be written as `#RRGGBB`.
+
+Three names also change Home Assistant's own colors, on this dashboard only:
+
+| Name | Also used for |
+|---|---|
+| `active` | Sliders, toggles, buttons and other accents |
+| `quiet` | Entities that are off |
+| `cool` | Cooling on thermostats |
+
 ### `edit_header`
 
 For dashboards that hide their header with an `input_boolean`, for example through [kiosk-mode](https://github.com/NemesisRE/kiosk-mode). It turns the `input_boolean` off when you start editing, so the Done button is on screen, and back on when you finish. If the page is closed while editing, the header stays visible.

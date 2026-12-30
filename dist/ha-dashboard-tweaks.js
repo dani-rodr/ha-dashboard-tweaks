@@ -1,5 +1,5 @@
 // package.json
-var version = "1.6.0";
+var version = "1.7.0";
 
 // src/dashboard.js
 var inPath = (event, tag) => event.composedPath().find((node) => node.localName === tag);
@@ -11,9 +11,10 @@ function dashboardOf(event) {
   return config && main ? { config, main } : null;
 }
 function openDashboard() {
-  const root = document.querySelector("home-assistant")?.shadowRoot?.querySelector("home-assistant-main")?.shadowRoot?.querySelector("ha-panel-lovelace")?.shadowRoot?.querySelector("hui-root");
+  const panel = document.querySelector("home-assistant")?.shadowRoot?.querySelector("home-assistant-main")?.shadowRoot?.querySelector("ha-panel-lovelace");
+  const root = panel?.shadowRoot?.querySelector("hui-root");
   const { config, editMode } = root?.lovelace ?? {};
-  return config && root.hass ? { config, editMode: Boolean(editMode), hass: root.hass } : null;
+  return config && root.hass ? { config, editMode: Boolean(editMode), hass: root.hass, panel } : null;
 }
 function settingsOf(config, name) {
   const tweaks2 = config.dashboard_tweaks;
@@ -28,6 +29,86 @@ function isOpenView(config, view, pathname = window.location.pathname) {
     return byPath >= 0 ? byPath : Number(key);
   };
   return indexOf(open) === indexOf(view);
+}
+
+// src/tweaks/colors.js
+var storageKey = "dashboard-tweaks-colors";
+var isHex = (value) => /^#[0-9a-f]{6}$/i.test(value);
+var channels = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+function colorVariables(colors2) {
+  return Object.entries(colors2).filter(([, value]) => isHex(value)).flatMap(([name, value]) => [
+    [`--dash-${name}`, value],
+    [`--rgb-dash-${name}`, channels(value).join(", ")]
+  ]);
+}
+function builtInVariables({ active, quiet, cool }) {
+  const variables = [];
+  if (isHex(active)) {
+    const rgb = channels(active);
+    const isLight = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 150;
+    const accent = [
+      "--primary-color",
+      "--accent-color",
+      "--state-active-color",
+      "--mdc-theme-primary",
+      "--mdc-theme-secondary",
+      "--switch-checked-button-color",
+      "--switch-checked-track-color",
+      "--ha-color-primary-40",
+      "--ha-color-primary-50"
+    ];
+    const onAccent = ["--text-primary-color", "--mdc-theme-on-primary"];
+    variables.push(
+      ...accent.map((name) => [name, active]),
+      ...onAccent.map((name) => [name, isLight ? "#1c1d21" : "#ffffff"]),
+      ["--rgb-primary-color", rgb.join(", ")],
+      ["--rgb-accent-color", rgb.join(", ")]
+    );
+  }
+  if (isHex(quiet)) variables.push(["--state-inactive-color", quiet]);
+  if (isHex(cool)) variables.push(["--state-climate-cool-color", cool]);
+  return variables;
+}
+var assign = (element, variables) => {
+  for (const [name, value] of variables) element.style.setProperty(name, value);
+};
+function colors(name) {
+  const root = document.documentElement;
+  let applied;
+  let painted;
+  let builtIn = [];
+  const apply = (settings) => {
+    const saved = JSON.stringify(settings);
+    if (saved === applied) return;
+    for (const [variable] of colorVariables(JSON.parse(applied ?? "{}"))) {
+      root.style.removeProperty(variable);
+    }
+    assign(root, colorVariables(settings));
+    applied = saved;
+  };
+  try {
+    apply(JSON.parse(localStorage.getItem(storageKey)) ?? {});
+  } catch {
+  }
+  setInterval(() => {
+    const dashboard = openDashboard();
+    const settings = dashboard && settingsOf(dashboard.config, name);
+    if (!settings) return;
+    const changed = JSON.stringify(settings) !== applied;
+    if (changed) {
+      apply(settings);
+      try {
+        localStorage.setItem(storageKey, applied);
+      } catch {
+      }
+    }
+    if (changed || painted !== dashboard.panel) {
+      for (const [variable] of builtIn) dashboard.panel.style.removeProperty(variable);
+      builtIn = builtInVariables(settings);
+      assign(dashboard.panel, builtIn);
+      painted = dashboard.panel;
+    }
+  }, 250);
 }
 
 // src/tweaks/edit-header.js
@@ -344,6 +425,7 @@ function swipeSidebar(name) {
 
 // src/main.js
 var tweaks = {
+  colors,
   edit_header: editHeader,
   now_playing: nowPlaying,
   open_device: openDevice,
