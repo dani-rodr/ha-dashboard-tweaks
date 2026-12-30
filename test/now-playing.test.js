@@ -197,6 +197,18 @@ test("the Chromecast's picture and progress are used, but only while it plays", 
   assert.equal((await withCast("off", "Stremio", "Supernatural", "Holy Terror")).bar, "https://img.test/series");
 });
 
+test("cards can use the picture in their styles while it plays", async () => {
+  await start(listed);
+  const shared = () => tab.evaluate(() => document.documentElement.style.getPropertyValue("--now-playing-image"));
+  await play("Stremio", "Supernatural", "Holy Terror");
+  assert.equal(await shared(), 'url("https://img.test/series")');
+  await play("Stremio", "Something else");
+  assert.equal(await shared(), "");
+  await play("Stremio", "Supernatural", "Holy Terror");
+  await play("Stremio", "Supernatural", "Holy Terror", { state: "off" });
+  assert.equal(await shared(), "");
+});
+
 test("other players, a player that is off and other dashboards stay as they are", async () => {
   await start(listed);
   const other = await play("Stremio", "Supernatural", "x", { entity_id: "media_player.other" });

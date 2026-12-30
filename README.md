@@ -65,6 +65,12 @@ icon: >-
   [[[ return states['media_player.tv'].attributes.entity_picture ? '' : 'mdi:television-play'; ]]]
 ```
 
+While something plays, its picture is also in the CSS variable `--now-playing-image`, for the styles of any card on a dashboard with navbar-card:
+
+```css
+background: var(--now-playing-image, none) center / cover;
+```
+
 ### `open_device`
 
 A card action that opens the device page of an entity. The device is looked up when you press, so it stays right after you swap the device behind the entity or a group. A group opens its first member's device, and an entity without a device opens more-info.

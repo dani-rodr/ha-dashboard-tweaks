@@ -1,5 +1,5 @@
 // package.json
-var version = "1.5.0";
+var version = "1.6.0";
 
 // src/dashboard.js
 var inPath = (event, tag) => event.composedPath().find((node) => node.localName === tag);
@@ -240,6 +240,11 @@ function fillPopup(popup, name) {
   seekOnCast(popup, name);
   popup.stateObj = complete(player, dashboard.hass.states ?? {}, settings, () => popup.requestUpdate());
 }
+function sharePicture(picture) {
+  const { style } = document.documentElement;
+  if (picture) style.setProperty("--now-playing-image", `url(${JSON.stringify(picture)})`);
+  else style.removeProperty("--now-playing-image");
+}
 function fillNavbar(card, name) {
   const dashboard = openDashboard();
   const settings = dashboard && settingsOf(dashboard.config, name);
@@ -247,6 +252,7 @@ function fillNavbar(card, name) {
   const player = hass?.states?.[settings?.entity];
   if (!player) return;
   const completed = complete(player, hass.states, settings, () => card.requestUpdate());
+  sharePicture(completed === player ? null : completed.attributes.entity_picture);
   if (completed === player) {
     card._hass = hass;
     return;

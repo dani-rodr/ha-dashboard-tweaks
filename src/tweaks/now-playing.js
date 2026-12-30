@@ -112,6 +112,13 @@ function fillPopup(popup, name) {
   popup.stateObj = complete(player, dashboard.hass.states ?? {}, settings, () => popup.requestUpdate());
 }
 
+/** Lets any card use the picture in its styles, as `--now-playing-image`. */
+function sharePicture(picture) {
+  const { style } = document.documentElement;
+  if (picture) style.setProperty("--now-playing-image", `url(${JSON.stringify(picture)})`);
+  else style.removeProperty("--now-playing-image");
+}
+
 /** The media player of navbar-card, which reads everything from the states it is given. */
 function fillNavbar(card, name) {
   const dashboard = openDashboard();
@@ -121,6 +128,7 @@ function fillNavbar(card, name) {
   if (!player) return;
 
   const completed = complete(player, hass.states, settings, () => card.requestUpdate());
+  sharePicture(completed === player ? null : completed.attributes.entity_picture);
   if (completed === player) {
     card._hass = hass;
     return;
