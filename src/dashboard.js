@@ -10,6 +10,17 @@ export function dashboardOf(event) {
   return config && main ? { config, main } : null;
 }
 
+/** The dashboard on screen, or null on any other page. */
+export function openDashboard() {
+  const root = document
+    .querySelector("home-assistant")
+    ?.shadowRoot?.querySelector("home-assistant-main")
+    ?.shadowRoot?.querySelector("ha-panel-lovelace")
+    ?.shadowRoot?.querySelector("hui-root");
+  const { config, editMode } = root?.lovelace ?? {};
+  return config && root.hass ? { config, editMode: Boolean(editMode), hass: root.hass } : null;
+}
+
 /** A tweak's settings, or null when the dashboard doesn't list it. */
 export function settingsOf(config, name) {
   const tweaks = config.dashboard_tweaks;

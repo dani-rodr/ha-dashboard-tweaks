@@ -12,11 +12,21 @@ Small changes to how a Home Assistant dashboard behaves, in one HACS download: g
 dashboard_tweaks:
   swipe_sidebar:
     view: home
+  edit_header:
+    entity: input_boolean.hide_header
 views:
   # ...
 ```
 
 ## Tweaks
+
+### `edit_header`
+
+For dashboards that hide their header with an `input_boolean`, for example through [kiosk-mode](https://github.com/NemesisRE/kiosk-mode). It turns the `input_boolean` off when you start editing, so the Done button is on screen, and back on when you finish. If the page is closed while editing, the header stays visible.
+
+| Setting | Default | |
+|---|---|---|
+| `entity` | required | The `input_boolean` that hides the header when it is on |
 
 ### `swipe_sidebar`
 

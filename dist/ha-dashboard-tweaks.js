@@ -1,5 +1,5 @@
 // package.json
-var version = "1.0.0";
+var version = "1.1.0";
 
 // src/dashboard.js
 var inPath = (event, tag) => event.composedPath().find((node) => node.localName === tag);
@@ -9,6 +9,11 @@ function dashboardOf(event) {
   const main = inPath(event, "home-assistant-main");
   const config = root?.lovelace?.config;
   return config && main ? { config, main } : null;
+}
+function openDashboard() {
+  const root = document.querySelector("home-assistant")?.shadowRoot?.querySelector("home-assistant-main")?.shadowRoot?.querySelector("ha-panel-lovelace")?.shadowRoot?.querySelector("hui-root");
+  const { config, editMode } = root?.lovelace ?? {};
+  return config && root.hass ? { config, editMode: Boolean(editMode), hass: root.hass } : null;
 }
 function settingsOf(config, name) {
   const tweaks2 = config.dashboard_tweaks;
@@ -23,6 +28,20 @@ function isOpenView(config, view, pathname = window.location.pathname) {
     return byPath >= 0 ? byPath : Number(key);
   };
   return indexOf(open) === indexOf(view);
+}
+
+// src/tweaks/edit-header.js
+function editHeader(name) {
+  let editing = false;
+  setInterval(() => {
+    const dashboard = openDashboard();
+    const settings = dashboard && settingsOf(dashboard.config, name);
+    if (!settings?.entity || dashboard.editMode === editing) return;
+    editing = dashboard.editMode;
+    dashboard.hass.callService("input_boolean", editing ? "turn_off" : "turn_on", {
+      entity_id: settings.entity
+    });
+  }, 500);
 }
 
 // src/tweaks/swipe-sidebar.js
@@ -81,7 +100,7 @@ function swipeSidebar(name) {
 }
 
 // src/main.js
-var tweaks = { swipe_sidebar: swipeSidebar };
+var tweaks = { edit_header: editHeader, swipe_sidebar: swipeSidebar };
 for (const [name, start] of Object.entries(tweaks)) {
   try {
     start(name);
