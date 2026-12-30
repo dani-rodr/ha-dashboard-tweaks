@@ -109,6 +109,31 @@ hold_action:
   open_device: light.bed_lights
 ```
 
+### `slider_card`
+
+A card with upright sliders side by side, like the brightness of a light in its more-info. Each has a button below it: a light's turns it on or off, a media player's mutes it.
+
+This one needs nothing under `dashboard_tweaks`. Add it like any other card:
+
+```yaml
+type: custom:dashboard-slider-card
+sliders:
+  - entity: light.display
+    name: Brightness
+    icon: mdi:monitor
+    icon_off: mdi:monitor-off
+  - entity: media_player.tv
+    name: Volume
+```
+
+| Setting | Default | |
+|---|---|---|
+| `entity` | required | A light for its brightness, or a media player for its volume |
+| `name` | the entity's name | |
+| `icon`, `icon_off` | a light bulb or speaker | The icons of the button |
+
+The value is sent when you let go of the slider.
+
 ### `swipe_sidebar`
 
 Swiping right on one view opens the Home Assistant sidebar. Sliders, maps, charts, cameras and anything that scrolls sideways keep their own drag. It does nothing where the sidebar is already on screen.
