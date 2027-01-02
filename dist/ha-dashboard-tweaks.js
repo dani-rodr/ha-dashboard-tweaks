@@ -1,5 +1,5 @@
 // package.json
-var version = "1.9.0";
+var version = "1.10.0";
 
 // src/dashboard.js
 var inPath = (event, tag) => event.composedPath().find((node) => node.localName === tag);
@@ -560,54 +560,68 @@ var DRAGGED = [
   ".navbar-popup",
   ".navbar-popup-backdrop"
 ].join(",");
-function usesSidewaysDrag(event) {
-  for (const node of event.composedPath()) {
-    if (node.localName === "hui-view") return false;
-    if (!(node instanceof Element)) continue;
-    if (node.matches(DRAGGED)) return true;
-    if (node.scrollWidth > node.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(node).overflowX)) {
-      return true;
-    }
-  }
-  return false;
-}
+var PULLED = [
+  "[role=slider]",
+  "ha-control-slider",
+  "ha-control-circular-slider",
+  "ha-map",
+  "webrtc-camera",
+  ".navbar-popup",
+  ".navbar-popup-backdrop"
+].join(",");
+var inView = (event) => {
+  const path = event.composedPath();
+  return path.slice(0, path.findIndex((node) => node.localName === "hui-view")).filter((node) => node instanceof Element);
+};
+var scrollsSideways = (node) => node.scrollWidth > node.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(node).overflowX);
+var usesSidewaysDrag = (event) => inView(event).some((node) => node.matches(DRAGGED) || scrollsSideways(node));
+var usesDownwardDrag = (event) => inView(event).some((node) => node.matches(PULLED) || node.scrollTop > 0);
 var START = 8;
 var FLICK = 0.4;
+var REST = 500;
 var active = /* @__PURE__ */ new Set();
 function onSwipe(listen) {
   active.add(listen);
   if (active.size > 1) return;
   let stop = null;
+  let lastScroll = -REST;
   const onStart = (start) => {
     stop?.();
     if (start.touches.length !== 1) return;
     const dashboard = dashboardOf(start);
     if (!dashboard) return;
     const swipes = [...active].map((each) => each(dashboard)).filter(Boolean);
-    if (!swipes.length || usesSidewaysDrag(start)) return;
+    const canSlide = swipes.some(({ left, right }) => left || right) && !usesSidewaysDrag(start);
+    const canPull = swipes.some(({ down }) => down) && window.scrollY <= 0 && start.timeStamp - lastScroll > REST && !usesDownwardDrag(start);
+    if (!canSlide && !canPull) return;
     const { clientX, clientY } = start.touches[0];
     const listeners = new AbortController();
     stop = () => listeners.abort();
-    let sideways = false;
+    let direction = null;
     const onMove = (event) => {
       if (event.touches.length !== 1) return stop();
       const x = event.touches[0].clientX - clientX;
       const y = event.touches[0].clientY - clientY;
-      if (!sideways) {
+      if (!direction) {
         if (Math.hypot(x, y) < START) return;
-        if (Math.abs(x) < Math.abs(y) * 0.8) return stop();
-        sideways = true;
+        direction = Math.abs(x) >= Math.abs(y) * 0.8 ? "sideways" : "down";
+        if (direction === "sideways" ? !canSlide : !canPull || y < 0) return stop();
       }
       if (event.cancelable) event.preventDefault();
     };
     const onEnd = (event) => {
       stop();
-      if (!sideways) return;
+      if (!direction) return;
       const x = event.changedTouches[0].clientX - clientX;
+      const y = event.changedTouches[0].clientY - clientY;
       const isFlick = Math.abs(x) / (event.timeStamp - start.timeStamp) > FLICK;
-      for (const { amount, left, right } of swipes) {
-        const distance = window.innerWidth * Number(amount) / 100;
-        if (Math.abs(x) >= (isFlick ? distance / 2 : distance)) (x < 0 ? left : right)?.();
+      for (const { amount, left, right, down } of swipes) {
+        const share = Number(amount) / 100;
+        if (direction === "down") {
+          if (y >= window.innerHeight * share) down?.();
+        } else if (Math.abs(x) >= window.innerWidth * share / (isFlick ? 2 : 1)) {
+          (x < 0 ? left : right)?.();
+        }
       }
     };
     const target = start.composedPath()[0];
@@ -617,8 +631,29 @@ function onSwipe(listen) {
     target.addEventListener("touchcancel", stop, options);
   };
   window.addEventListener("touchstart", onStart, { capture: true, passive: true });
+  window.addEventListener("scroll", (event) => lastScroll = event.timeStamp, { passive: true });
   window.addEventListener("touchmove", () => {
   }, { capture: true, passive: false });
+}
+
+// src/tweaks/swipe-search.js
+function openSearch() {
+  const isApple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+  window.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "k",
+      [isApple ? "metaKey" : "ctrlKey"]: true,
+      bubbles: true,
+      cancelable: true
+    })
+  );
+}
+function swipeSearch(name) {
+  onSwipe(({ config, root }) => {
+    const settings = settingsOf(config, name);
+    if (!settings || root.lovelace.editMode) return null;
+    return { amount: settings.swipe_amount ?? 12, down: openSearch };
+  });
 }
 
 // src/tweaks/swipe-sidebar.js
@@ -691,6 +726,7 @@ var tweaks = {
   now_playing: nowPlaying,
   open_device: openDevice,
   slider_card: sliderCard,
+  swipe_search: swipeSearch,
   swipe_sidebar: swipeSidebar,
   swipe_views: swipeViews
 };

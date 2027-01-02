@@ -134,6 +134,21 @@ sliders:
 
 The value is sent when you let go of the slider.
 
+### `swipe_search`
+
+Swiping down opens Home Assistant's search, from anywhere on a view that is scrolled to the top. Further down, the same swipe scrolls up as usual. Maps, cameras and upright sliders keep their own drag.
+
+```yaml
+dashboard_tweaks:
+  swipe_search: {}
+```
+
+| Setting | Default | |
+|---|---|---|
+| `swipe_amount` | `12` | How far to swipe, in percent of the screen height |
+
+It uses the Ctrl+K shortcut, so keyboard shortcuts have to be on in your Home Assistant profile. They are by default.
+
 ### `swipe_sidebar`
 
 Swiping right on one view opens the Home Assistant sidebar. It does nothing where the sidebar is already on screen.
@@ -160,7 +175,7 @@ dashboard_tweaks:
 
 It replaces [hass-swipe-navigation](https://github.com/zanna-37/hass-swipe-navigation), so uninstall that one. Both would react to the same swipe.
 
-For both swipes, sliders, maps, charts, cameras and anything that scrolls sideways keep their own drag.
+For both sideways swipes, sliders, maps, charts, cameras and anything that scrolls sideways keep their own drag.
 
 ## Adding a tweak
 
