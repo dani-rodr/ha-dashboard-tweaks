@@ -1,5 +1,5 @@
 // package.json
-var version = "1.10.2";
+var version = "1.11.0";
 
 // src/dashboard.js
 var inPath = (event, tag) => event.composedPath().find((node) => node.localName === tag);
@@ -13,7 +13,7 @@ function dashboardOf(event) {
 function openDashboard() {
   const root = document.querySelector("home-assistant")?.shadowRoot?.querySelector("home-assistant-main")?.shadowRoot?.querySelector("ha-panel-lovelace")?.shadowRoot?.querySelector("hui-root");
   const { config, editMode } = root?.lovelace ?? {};
-  return config && root.hass ? { config, editMode: Boolean(editMode), hass: root.hass } : null;
+  return config && root.hass ? { config, editMode: Boolean(editMode), hass: root.hass, root } : null;
 }
 function settingsOf(config, name) {
   const tweaks2 = config.dashboard_tweaks;
@@ -26,6 +26,60 @@ var viewIndex = ({ views = [] }, key) => {
 };
 var openViewIndex = (config, pathname = window.location.pathname) => viewIndex(config, decodeURIComponent(pathname.split("/")[2] ?? "") || "0");
 var isOpenView = (config, view) => openViewIndex(config) === viewIndex(config, view);
+
+// src/tweaks/align-sections.js
+var ROW_HEIGHT = "--ha-section-grid-row-height";
+var DEFAULT_ROW_HEIGHT = 56;
+var LIMIT = 1.5;
+var heightOf = (section) => section.getBoundingClientRect().height;
+function rowsOf(sections) {
+  const rows = /* @__PURE__ */ new Map();
+  for (const section of sections) {
+    const { top, height } = section.getBoundingClientRect();
+    if (height > 0) rows.set(Math.round(top), [...rows.get(Math.round(top)) ?? [], section]);
+  }
+  return [...rows.values()];
+}
+function align(sections) {
+  for (const section of sections) section.style.removeProperty(ROW_HEIGHT);
+  for (const row of rowsOf(sections)) {
+    const target = Math.max(...row.map(heightOf));
+    for (const section of row) {
+      const missing = target - heightOf(section);
+      if (missing < 1) continue;
+      const base = parseFloat(getComputedStyle(section).getPropertyValue(ROW_HEIGHT)) || DEFAULT_ROW_HEIGHT;
+      const before = heightOf(section);
+      section.style.setProperty(ROW_HEIGHT, `${base + 1}px`);
+      const gain = heightOf(section) - before;
+      if (gain > 0) {
+        const height = Math.min(base + missing / gain, base * LIMIT);
+        section.style.setProperty(ROW_HEIGHT, `${height}px`);
+      } else {
+        section.style.removeProperty(ROW_HEIGHT);
+      }
+    }
+  }
+}
+function alignSections(name) {
+  let last = "";
+  const layoutOf = (sections) => JSON.stringify(
+    sections.map((section) => {
+      const { left, top, width, height } = section.getBoundingClientRect();
+      return [left, top + window.scrollY, width, height].map(Math.round);
+    })
+  );
+  setInterval(() => {
+    const dashboard = openDashboard();
+    const settings = dashboard && settingsOf(dashboard.config, name);
+    if (!settings || dashboard.editMode) return;
+    if (settings.views && !settings.views.some((view2) => isOpenView(dashboard.config, view2))) return;
+    const view = dashboard.root.shadowRoot.querySelector("hui-view hui-sections-view");
+    const sections = [...view?.shadowRoot?.querySelectorAll(".section") ?? []];
+    if (!sections.length || layoutOf(sections) === last) return;
+    align(sections);
+    last = layoutOf(sections);
+  }, 500);
+}
 
 // src/tweaks/colors.js
 var storageKey = "dashboard-tweaks-colors";
@@ -686,6 +740,7 @@ function swipeViews(name) {
 
 // src/main.js
 var tweaks = {
+  align_sections: alignSections,
   colors,
   edit_header: editHeader,
   now_playing: nowPlaying,
