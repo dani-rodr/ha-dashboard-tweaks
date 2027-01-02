@@ -4,7 +4,6 @@ import { editHeader } from "./tweaks/edit-header.js";
 import { nowPlaying } from "./tweaks/now-playing.js";
 import { openDevice } from "./tweaks/open-device.js";
 import { sliderCard } from "./tweaks/slider-card.js";
-import { swipeSearch } from "./tweaks/swipe-search.js";
 import { swipeSidebar } from "./tweaks/swipe-sidebar.js";
 import { swipeViews } from "./tweaks/swipe-views.js";
 
@@ -16,7 +15,6 @@ const tweaks = {
   now_playing: nowPlaying,
   open_device: openDevice,
   slider_card: sliderCard,
-  swipe_search: swipeSearch,
   swipe_sidebar: swipeSidebar,
   swipe_views: swipeViews,
 };
