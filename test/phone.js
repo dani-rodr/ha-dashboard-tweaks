@@ -20,6 +20,7 @@ const page = `<!doctype html><meta name="viewport" content="width=device-width">
     + '<div id="scroller" style="height:60px;overflow-x:auto"><div style="width:2000px;height:50px"></div></div>';
   root.inner.append(view);
   view.insertAdjacentHTML("beforeend", '<div id="redraws" style="height:200px"></div>');
+  view.insertAdjacentHTML("beforeend", '<navbar-card style="position:fixed;bottom:0;left:0;right:0;height:60px"></navbar-card>');
   window.opened = 0;
   main.addEventListener("hass-toggle-menu", (e) => { if (e.detail?.open) opened++; });
 </script></body>`;

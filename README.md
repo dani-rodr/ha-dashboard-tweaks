@@ -136,7 +136,7 @@ The value is sent when you let go of the slider.
 
 ### `swipe_search`
 
-Swiping down opens Home Assistant's search, from anywhere on a view that is scrolled to the top. Further down, the same swipe scrolls up as usual. Maps, cameras and upright sliders keep their own drag.
+Swiping up opens Home Assistant's search. It works from a [navbar-card](https://github.com/joseluis9595/lovelace-navbar-card) at any time, and from anywhere on a view that is scrolled to its end or fits the screen. Higher up, the same swipe scrolls down as usual. Maps, cameras and upright sliders keep their own drag.
 
 ```yaml
 dashboard_tweaks:
@@ -147,7 +147,7 @@ dashboard_tweaks:
 |---|---|---|
 | `swipe_amount` | `12` | How far to swipe, in percent of the screen height |
 
-It uses the Ctrl+K shortcut, so keyboard shortcuts have to be on in your Home Assistant profile. They are by default.
+Keyboard shortcuts have to be on in your Home Assistant profile. They are by default.
 
 ### `swipe_sidebar`
 

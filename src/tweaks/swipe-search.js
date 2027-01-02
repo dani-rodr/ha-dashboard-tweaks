@@ -1,24 +1,21 @@
 import { settingsOf } from "../dashboard.js";
 import { onSwipe } from "../swipe.js";
 
-/** Presses Home Assistant's own shortcut for search: Ctrl+K, or Cmd+K on Apple devices. */
+/** Opens Home Assistant's search the way its own shortcut does. navbar-card does the same. */
 function openSearch() {
-  const isApple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
-  window.dispatchEvent(
-    new KeyboardEvent("keydown", {
-      key: "k",
-      [isApple ? "metaKey" : "ctrlKey"]: true,
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
+  const shortcut = {
+    composedPath: () => [document.body],
+    defaultPrevented: false,
+    preventDefault() {},
+  };
+  document.querySelector("home-assistant")._showQuickBar(shortcut);
 }
 
-/** Swiping down at the top of a view opens Home Assistant's search. */
+/** Swiping up at the end of a view, or from the navbar-card, opens Home Assistant's search. */
 export function swipeSearch(name) {
   onSwipe(({ config, root }) => {
     const settings = settingsOf(config, name);
     if (!settings || root.lovelace.editMode) return null;
-    return { amount: settings.swipe_amount ?? 12, down: openSearch };
+    return { amount: settings.swipe_amount ?? 12, up: openSearch };
   });
 }

@@ -1,5 +1,5 @@
 // package.json
-var version = "1.10.0";
+var version = "1.10.1";
 
 // src/dashboard.js
 var inPath = (event, tag) => event.composedPath().find((node) => node.localName === tag);
@@ -560,7 +560,7 @@ var DRAGGED = [
   ".navbar-popup",
   ".navbar-popup-backdrop"
 ].join(",");
-var PULLED = [
+var LIFTED = [
   "[role=slider]",
   "ha-control-slider",
   "ha-control-circular-slider",
@@ -575,7 +575,10 @@ var inView = (event) => {
 };
 var scrollsSideways = (node) => node.scrollWidth > node.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(node).overflowX);
 var usesSidewaysDrag = (event) => inView(event).some((node) => node.matches(DRAGGED) || scrollsSideways(node));
-var usesDownwardDrag = (event) => inView(event).some((node) => node.matches(PULLED) || node.scrollTop > 0);
+var scrollsFurther = (node) => node.scrollTop + node.clientHeight < node.scrollHeight - 1 && /auto|scroll/.test(getComputedStyle(node).overflowY);
+var usesUpwardDrag = (event) => inView(event).some((node) => node.matches(LIFTED) || scrollsFurther(node));
+var isOnDock = (event) => inView(event).some((node) => node.localName === "navbar-card");
+var isPageAtEnd = () => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
 var START = 8;
 var FLICK = 0.4;
 var REST = 500;
@@ -592,8 +595,8 @@ function onSwipe(listen) {
     if (!dashboard) return;
     const swipes = [...active].map((each) => each(dashboard)).filter(Boolean);
     const canSlide = swipes.some(({ left, right }) => left || right) && !usesSidewaysDrag(start);
-    const canPull = swipes.some(({ down }) => down) && window.scrollY <= 0 && start.timeStamp - lastScroll > REST && !usesDownwardDrag(start);
-    if (!canSlide && !canPull) return;
+    const canLift = swipes.some(({ up }) => up) && (isOnDock(start) || isPageAtEnd() && start.timeStamp - lastScroll > REST) && !usesUpwardDrag(start);
+    if (!canSlide && !canLift) return;
     const { clientX, clientY } = start.touches[0];
     const listeners = new AbortController();
     stop = () => listeners.abort();
@@ -604,8 +607,8 @@ function onSwipe(listen) {
       const y = event.touches[0].clientY - clientY;
       if (!direction) {
         if (Math.hypot(x, y) < START) return;
-        direction = Math.abs(x) >= Math.abs(y) * 0.8 ? "sideways" : "down";
-        if (direction === "sideways" ? !canSlide : !canPull || y < 0) return stop();
+        direction = Math.abs(x) >= Math.abs(y) * 0.8 ? "sideways" : "up";
+        if (direction === "sideways" ? !canSlide : !canLift || y > 0) return stop();
       }
       if (event.cancelable) event.preventDefault();
     };
@@ -615,10 +618,10 @@ function onSwipe(listen) {
       const x = event.changedTouches[0].clientX - clientX;
       const y = event.changedTouches[0].clientY - clientY;
       const isFlick = Math.abs(x) / (event.timeStamp - start.timeStamp) > FLICK;
-      for (const { amount, left, right, down } of swipes) {
+      for (const { amount, left, right, up } of swipes) {
         const share = Number(amount) / 100;
-        if (direction === "down") {
-          if (y >= window.innerHeight * share) down?.();
+        if (direction === "up") {
+          if (-y >= window.innerHeight * share) up?.();
         } else if (Math.abs(x) >= window.innerWidth * share / (isFlick ? 2 : 1)) {
           (x < 0 ? left : right)?.();
         }
@@ -638,21 +641,19 @@ function onSwipe(listen) {
 
 // src/tweaks/swipe-search.js
 function openSearch() {
-  const isApple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
-  window.dispatchEvent(
-    new KeyboardEvent("keydown", {
-      key: "k",
-      [isApple ? "metaKey" : "ctrlKey"]: true,
-      bubbles: true,
-      cancelable: true
-    })
-  );
+  const shortcut = {
+    composedPath: () => [document.body],
+    defaultPrevented: false,
+    preventDefault() {
+    }
+  };
+  document.querySelector("home-assistant")._showQuickBar(shortcut);
 }
 function swipeSearch(name) {
   onSwipe(({ config, root }) => {
     const settings = settingsOf(config, name);
     if (!settings || root.lovelace.editMode) return null;
-    return { amount: settings.swipe_amount ?? 12, down: openSearch };
+    return { amount: settings.swipe_amount ?? 12, up: openSearch };
   });
 }
 
