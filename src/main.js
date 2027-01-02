@@ -1,5 +1,4 @@
 import { version } from "../package.json";
-import { alignSections } from "./tweaks/align-sections.js";
 import { colors } from "./tweaks/colors.js";
 import { editHeader } from "./tweaks/edit-header.js";
 import { nowPlaying } from "./tweaks/now-playing.js";
@@ -11,7 +10,6 @@ import { swipeViews } from "./tweaks/swipe-views.js";
 // Every tweak listens all the time, but does nothing until a dashboard lists it
 // under `dashboard_tweaks` or a card uses it.
 const tweaks = {
-  align_sections: alignSections,
   colors,
   edit_header: editHeader,
   now_playing: nowPlaying,

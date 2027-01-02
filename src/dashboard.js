@@ -18,9 +18,7 @@ export function openDashboard() {
     ?.shadowRoot?.querySelector("ha-panel-lovelace")
     ?.shadowRoot?.querySelector("hui-root");
   const { config, editMode } = root?.lovelace ?? {};
-  return config && root.hass
-    ? { config, editMode: Boolean(editMode), hass: root.hass, root }
-    : null;
+  return config && root.hass ? { config, editMode: Boolean(editMode), hass: root.hass } : null;
 }
 
 /** A tweak's settings, or null when the dashboard doesn't list it. */

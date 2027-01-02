@@ -20,20 +20,6 @@ views:
 
 ## Tweaks
 
-### `align_sections`
-
-On a sections view, sections next to each other end at the same height. The cards in the shorter one get a little taller, at most one and a half times. Sections below each other, like on a phone, keep their own height.
-
-```yaml
-dashboard_tweaks:
-  align_sections:
-    views: [home]
-```
-
-| Setting | Default | |
-|---|---|---|
-| `views` | all views | The views' paths, or their numbers counted from 0 |
-
 ### `colors`
 
 Names the colors of a dashboard once, so every card can share them and one edit changes them all.
