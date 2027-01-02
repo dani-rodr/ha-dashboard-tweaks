@@ -15,10 +15,11 @@ const page = `<!doctype html><meta name="viewport" content="width=device-width">
   window.panel = nest(main.inner, "ha-panel-lovelace");
   window.root = nest(panel.inner, "hui-root");
   const view = document.createElement("hui-view");
-  view.style = "display:block;height:800px;touch-action:pan-y";
+  view.style = "display:block;height:1600px";
   view.innerHTML = '<input id="slider" type="range" style="display:block;width:100%;height:60px;margin:0">'
     + '<div id="scroller" style="height:60px;overflow-x:auto"><div style="width:2000px;height:50px"></div></div>';
   root.inner.append(view);
+  view.insertAdjacentHTML("beforeend", '<div id="redraws" style="height:200px"></div>');
   window.opened = 0;
   main.addEventListener("hass-toggle-menu", (e) => { if (e.detail?.open) opened++; });
 </script></body>`;
@@ -45,5 +46,21 @@ export async function startPhone() {
     }, [config, shell]);
     await tab.addScriptTag({ content: bundle, type: "module" });
   };
-  return { browser, tab, open, touch: await context.newCDPSession(tab) };
+
+  const touch = await context.newCDPSession(tab);
+  const send = (type, points) =>
+    touch.send("Input.dispatchTouchEvent", {
+      type, touchPoints: points.map(([x, y]) => ({ x, y })),
+    });
+  /** Drags a finger through the points. `pause` is the time in ms between two of them. */
+  const swipe = async (points, { pause = 60, during } = {}) => {
+    await send("touchStart", [points[0]]);
+    for (const point of points.slice(1)) {
+      await new Promise((resolve) => setTimeout(resolve, pause));
+      await send("touchMove", [point]);
+      await during?.();
+    }
+    await send("touchEnd", []);
+  };
+  return { browser, tab, open, swipe };
 }

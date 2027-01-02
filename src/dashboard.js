@@ -1,13 +1,13 @@
 const inPath = (event, tag) =>
   event.composedPath().find((node) => node.localName === tag);
 
-/** The dashboard and the app shell an event happened in, or null outside a dashboard view. */
+/** The dashboard, its element and the app shell an event happened in, or null outside a dashboard view. */
 export function dashboardOf(event) {
   if (!inPath(event, "hui-view")) return null;
   const root = inPath(event, "hui-root");
   const main = inPath(event, "home-assistant-main");
   const config = root?.lovelace?.config;
-  return config && main ? { config, main } : null;
+  return config && main ? { config, main, root } : null;
 }
 
 /** The dashboard on screen, or null on any other page. */
@@ -28,13 +28,14 @@ export function settingsOf(config, name) {
   return tweaks[name] ?? {};
 }
 
+const viewIndex = ({ views = [] }, key) => {
+  const byPath = views.findIndex((view) => view.path === String(key));
+  return byPath >= 0 ? byPath : Number(key);
+};
+
+/** The number of the open view, counted from 0. */
+export const openViewIndex = (config, pathname = window.location.pathname) =>
+  viewIndex(config, decodeURIComponent(pathname.split("/")[2] ?? "") || "0");
+
 /** Whether the open view is `view`: its path, or its number counted from 0. */
-export function isOpenView(config, view, pathname = window.location.pathname) {
-  const open = decodeURIComponent(pathname.split("/")[2] ?? "") || "0";
-  const views = config.views ?? [];
-  const indexOf = (key) => {
-    const byPath = views.findIndex((v) => v.path === String(key));
-    return byPath >= 0 ? byPath : Number(key);
-  };
-  return indexOf(open) === indexOf(view);
-}
+export const isOpenView = (config, view) => openViewIndex(config) === viewIndex(config, view);

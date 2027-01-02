@@ -8,21 +8,14 @@ const config = {
 };
 
 const phone = await startPhone();
-const { tab, touch } = phone;
+const { tab } = phone;
 after(() => phone.browser.close());
 
 const open = (path = "/lovelace/home", settings = config, shell) => phone.open(path, settings, shell);
 
 const swipe = async (from, to) => {
-  const send = (type, points) =>
-    touch.send("Input.dispatchTouchEvent", {
-      type, touchPoints: points.map(([x, y]) => ({ x, y })),
-    });
-  await send("touchStart", [from]);
-  for (const step of [0.25, 0.5, 0.75, 1]) {
-    await send("touchMove", [[from[0] + (to[0] - from[0]) * step, from[1] + (to[1] - from[1]) * step]]);
-  }
-  await send("touchEnd", []);
+  const steps = [0, 0.25, 0.5, 0.75, 1];
+  await phone.swipe(steps.map((step) => from.map((start, i) => start + (to[i] - start) * step)));
   return tab.evaluate(() => opened);
 };
 

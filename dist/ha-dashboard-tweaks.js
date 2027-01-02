@@ -1,5 +1,5 @@
 // package.json
-var version = "1.8.0";
+var version = "1.9.0";
 
 // src/dashboard.js
 var inPath = (event, tag) => event.composedPath().find((node) => node.localName === tag);
@@ -8,7 +8,7 @@ function dashboardOf(event) {
   const root = inPath(event, "hui-root");
   const main = inPath(event, "home-assistant-main");
   const config = root?.lovelace?.config;
-  return config && main ? { config, main } : null;
+  return config && main ? { config, main, root } : null;
 }
 function openDashboard() {
   const root = document.querySelector("home-assistant")?.shadowRoot?.querySelector("home-assistant-main")?.shadowRoot?.querySelector("ha-panel-lovelace")?.shadowRoot?.querySelector("hui-root");
@@ -20,15 +20,12 @@ function settingsOf(config, name) {
   if (!tweaks2 || !(name in tweaks2) || tweaks2[name] === false) return null;
   return tweaks2[name] ?? {};
 }
-function isOpenView(config, view, pathname = window.location.pathname) {
-  const open = decodeURIComponent(pathname.split("/")[2] ?? "") || "0";
-  const views = config.views ?? [];
-  const indexOf = (key) => {
-    const byPath = views.findIndex((v) => v.path === String(key));
-    return byPath >= 0 ? byPath : Number(key);
-  };
-  return indexOf(open) === indexOf(view);
-}
+var viewIndex = ({ views = [] }, key) => {
+  const byPath = views.findIndex((view) => view.path === String(key));
+  return byPath >= 0 ? byPath : Number(key);
+};
+var openViewIndex = (config, pathname = window.location.pathname) => viewIndex(config, decodeURIComponent(pathname.split("/")[2] ?? "") || "0");
+var isOpenView = (config, view) => openViewIndex(config) === viewIndex(config, view);
 
 // src/tweaks/colors.js
 var storageKey = "dashboard-tweaks-colors";
@@ -40,10 +37,10 @@ function colorVariables(colors2) {
     [`--rgb-dash-${name}`, channels(value).join(", ")]
   ]);
 }
-function builtInVariables({ active, idle, cool }) {
+function builtInVariables({ active: active2, idle, cool }) {
   const variables = [];
-  if (isHex(active)) {
-    const rgb = channels(active);
+  if (isHex(active2)) {
+    const rgb = channels(active2);
     const isLight = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 150;
     const accent = [
       "--primary-color",
@@ -82,7 +79,7 @@ function builtInVariables({ active, idle, cool }) {
       "--ha-color-fill-primary-quiet-active": 15
     };
     variables.push(
-      ...accent.map((name) => [name, active]),
+      ...accent.map((name) => [name, active2]),
       ...onAccent.map((name) => [name, isLight ? "#1c1d21" : "#ffffff"]),
       ...Object.entries(tints).map(([name, percent]) => [
         name,
@@ -548,7 +545,7 @@ function sliderCard() {
   });
 }
 
-// src/tweaks/swipe-sidebar.js
+// src/swipe.js
 var DRAGGED = [
   "input[type=range]",
   "[role=slider]",
@@ -568,39 +565,123 @@ function usesSidewaysDrag(event) {
     if (node.localName === "hui-view") return false;
     if (!(node instanceof Element)) continue;
     if (node.matches(DRAGGED)) return true;
-    if (node.scrollWidth > node.clientWidth && /auto|scroll/.test(getComputedStyle(node).overflowX)) {
+    if (node.scrollWidth > node.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(node).overflowX)) {
       return true;
     }
   }
   return false;
 }
+var START = 8;
+var FLICK = 0.4;
+var active = /* @__PURE__ */ new Set();
+function onSwipe(listen) {
+  active.add(listen);
+  if (active.size > 1) return;
+  let stop = null;
+  const onStart = (start) => {
+    stop?.();
+    if (start.touches.length !== 1) return;
+    const dashboard = dashboardOf(start);
+    if (!dashboard) return;
+    const swipes = [...active].map((each) => each(dashboard)).filter(Boolean);
+    if (!swipes.length || usesSidewaysDrag(start)) return;
+    const { clientX, clientY } = start.touches[0];
+    const listeners = new AbortController();
+    stop = () => listeners.abort();
+    let sideways = false;
+    const onMove = (event) => {
+      if (event.touches.length !== 1) return stop();
+      const x = event.touches[0].clientX - clientX;
+      const y = event.touches[0].clientY - clientY;
+      if (!sideways) {
+        if (Math.hypot(x, y) < START) return;
+        if (Math.abs(x) < Math.abs(y) * 0.8) return stop();
+        sideways = true;
+      }
+      if (event.cancelable) event.preventDefault();
+    };
+    const onEnd = (event) => {
+      stop();
+      if (!sideways) return;
+      const x = event.changedTouches[0].clientX - clientX;
+      const isFlick = Math.abs(x) / (event.timeStamp - start.timeStamp) > FLICK;
+      for (const { amount, left, right } of swipes) {
+        const distance = window.innerWidth * Number(amount) / 100;
+        if (Math.abs(x) >= (isFlick ? distance / 2 : distance)) (x < 0 ? left : right)?.();
+      }
+    };
+    const target = start.composedPath()[0];
+    const options = { signal: listeners.signal, capture: true };
+    target.addEventListener("touchmove", onMove, { ...options, passive: false });
+    target.addEventListener("touchend", onEnd, options);
+    target.addEventListener("touchcancel", stop, options);
+  };
+  window.addEventListener("touchstart", onStart, { capture: true, passive: true });
+  window.addEventListener("touchmove", () => {
+  }, { capture: true, passive: false });
+}
+
+// src/tweaks/swipe-sidebar.js
 var isSidebarShown = ({ narrow, hass }) => !narrow && hass?.dockedSidebar !== "always_hidden" && !hass?.kioskMode;
 function swipeSidebar(name) {
-  let swipe = null;
-  const onStart = (event) => {
-    swipe = null;
-    if (event.touches.length !== 1) return;
-    const dashboard = dashboardOf(event);
-    const settings = dashboard && settingsOf(dashboard.config, name);
-    if (!settings || !isOpenView(dashboard.config, settings.view ?? 0)) return;
-    if (isSidebarShown(dashboard.main) || usesSidewaysDrag(event)) return;
-    const { clientX, clientY } = event.touches[0];
-    const share = Number(settings.swipe_amount ?? 15) / 100;
-    swipe = { main: dashboard.main, clientX, clientY, distance: window.innerWidth * share };
+  onSwipe(({ config, main }) => {
+    const settings = settingsOf(config, name);
+    if (!settings || !isOpenView(config, settings.view ?? 0) || isSidebarShown(main)) return null;
+    return {
+      amount: settings.swipe_amount ?? 15,
+      right: () => main.dispatchEvent(new CustomEvent("hass-toggle-menu", { detail: { open: true } }))
+    };
+  });
+}
+
+// src/tweaks/swipe-views.js
+var canOpen = (view, user) => !view.subview && (Array.isArray(view.visible) ? view.visible.some((each) => each.user === user?.id) : view.visible !== false);
+function nextView({ views }, from, step, user) {
+  for (let index = from + step; views[index]; index += step) {
+    if (canOpen(views[index], user)) return views[index].path || String(index);
+  }
+  return null;
+}
+function partsOf(view) {
+  const sections = view?.querySelector("hui-sections-view")?.shadowRoot;
+  return [...sections?.querySelectorAll(".section, hui-view-header") ?? []].filter(
+    (part) => !part.querySelector("hui-section")?.config?.cards?.some((card) => card.type === "custom:navbar-card")
+  );
+}
+function slideIn(root, before, step) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let frames = 0;
+  const look = () => {
+    const view = root.shadowRoot.querySelector("hui-view");
+    const parts = view === before ? [] : partsOf(view);
+    if (!parts.length && ++frames < 15) return requestAnimationFrame(look);
+    for (const part of parts) {
+      part.animate(
+        [{ opacity: 0, transform: `translateX(${step * 24}px)` }, { opacity: 1, transform: "none" }],
+        { duration: 180, easing: "ease-out" }
+      );
+    }
   };
-  const onEnd = (event) => {
-    if (!swipe) return;
-    const { main, clientX, clientY, distance } = swipe;
-    swipe = null;
-    const touch = event.changedTouches[0];
-    const right = touch.clientX - clientX;
-    if (right < distance || right <= Math.abs(touch.clientY - clientY)) return;
-    main.dispatchEvent(new CustomEvent("hass-toggle-menu", { detail: { open: true } }));
-  };
-  const options = { capture: true, passive: true };
-  window.addEventListener("touchstart", onStart, options);
-  window.addEventListener("touchend", onEnd, options);
-  window.addEventListener("touchcancel", () => swipe = null, options);
+  look();
+}
+function swipeViews(name) {
+  onSwipe(({ config, root }) => {
+    const settings = settingsOf(config, name);
+    const from = openViewIndex(config);
+    if (!settings || root.lovelace.editMode || !config.views?.[from] || config.views[from].subview) {
+      return null;
+    }
+    const open = (step) => () => {
+      const path = nextView(config, from, step, root.hass?.user);
+      if (path === null) return;
+      const before = root.shadowRoot.querySelector("hui-view");
+      const dashboard = window.location.pathname.split("/")[1];
+      window.history.pushState(null, "", `/${dashboard}/${path}`);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+      slideIn(root, before, step);
+    };
+    return { amount: settings.swipe_amount ?? 15, left: open(1), right: open(-1) };
+  });
 }
 
 // src/main.js
@@ -610,7 +691,8 @@ var tweaks = {
   now_playing: nowPlaying,
   open_device: openDevice,
   slider_card: sliderCard,
-  swipe_sidebar: swipeSidebar
+  swipe_sidebar: swipeSidebar,
+  swipe_views: swipeViews
 };
 for (const [name, start] of Object.entries(tweaks)) {
   try {

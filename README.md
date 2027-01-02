@@ -136,14 +136,31 @@ The value is sent when you let go of the slider.
 
 ### `swipe_sidebar`
 
-Swiping right on one view opens the Home Assistant sidebar. Sliders, maps, charts, cameras and anything that scrolls sideways keep their own drag. It does nothing where the sidebar is already on screen.
+Swiping right on one view opens the Home Assistant sidebar. It does nothing where the sidebar is already on screen.
 
 | Setting | Default | |
 |---|---|---|
 | `view` | the first view | The view's path, or its number counted from 0 |
-| `swipe_amount` | `15` | How far to swipe, in percent of the screen width |
+| `swipe_amount` | `15` | How far to swipe, in percent of the screen width. Half is enough for a quick flick |
 
-With [hass-swipe-navigation](https://github.com/zanna-37/hass-swipe-navigation), also set `wrap: false` under `swipe_nav`. Otherwise the same swipe jumps to the last view.
+With `swipe_views`, use it on the first view only. On other views, the same swipe also opens the previous view.
+
+### `swipe_views`
+
+Swiping left or right opens the next or previous view. It skips subviews and views the user can't see, and stops at the first and last view. On a sections view, the cards slide in and a [navbar-card](https://github.com/joseluis9595/lovelace-navbar-card) in its own section stays in place.
+
+```yaml
+dashboard_tweaks:
+  swipe_views: {}
+```
+
+| Setting | Default | |
+|---|---|---|
+| `swipe_amount` | `15` | The same as for `swipe_sidebar` |
+
+It replaces [hass-swipe-navigation](https://github.com/zanna-37/hass-swipe-navigation), so uninstall that one. Both would react to the same swipe.
+
+For both swipes, sliders, maps, charts, cameras and anything that scrolls sideways keep their own drag.
 
 ## Adding a tweak
 
